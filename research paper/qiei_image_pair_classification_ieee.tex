@@ -1,0 +1,424 @@
+﻿  \documentclass[conference]{IEEEtran}
+  \usepackage{amsmath,amssymb}
+  \usepackage{cite}
+  \usepackage{url}
+  \usepackage{graphicx}
+  \usepackage{booktabs}
+  \usepackage{float}
+  \usepackage{tikz}
+  \usetikzlibrary{arrows.meta,calc,positioning,shapes}
+  % Compact, consistent spacing around tables fixed at their discussion point.
+  \setlength{\intextsep}{6pt}
+  \setlength{\textfloatsep}{8pt}
+  \setlength{\floatsep}{6pt}
+
+  \title{QIEI-Inspired Image-Pair Classification}
+
+  \author{\IEEEauthorblockN{Aditya Deshmukh}
+  \IEEEauthorblockA{\textit{Computer Science and Engineering Group}\\
+  \textit{IIIT Sri City}\\
+  aditya.d24@iiits.in}}
+
+  \begin{document}
+  \maketitle
+
+  \begin{abstract}
+  This work presents an image-pair classification pipeline combining pretrained ALIKED keypoints, LightGlue correspondences, fundamental-matrix evidence, and QIEI-inspired entropy features. Descriptor-derived values parameterize a numerical state construction; reduced density-matrix eigenvalues yield von Neumann entropy, summarized as a seven-dimensional feature vector per pair. Logistic Regression, RBF-SVM, and a simulated Variational Quantum Classifier (VQC) are evaluated on sequence-disjoint HPatches (3,132 pairs) and Kaggle Day-and-Night (3,132 sequence-labeled pairs from 1,722 images in 17 sequences), with a MegaDepth scene-0022 overlap-labeled pilot (584 pairs) and scene-0015 negative-only diagnostic (296 pairs). On Day-and-Night, the combined-feature VQC achieved 95.50\% accuracy and 0.989 ROC-AUC, compared with 85.09\% and 0.931 using conventional features alone, a 10.41 percentage-point accuracy gain across three held-out-sequence folds. The strongest overall Day-and-Night result was the conventional-only RBF-SVM at 98.95\% accuracy and 0.995 ROC-AUC. QIEI's effect was classifier-dependent; adding it did not consistently improve the classical models. A separate geometric diagnostic uses 1,500 MegaDepth-1500 pairs and reports Sampson-error AUC as estimated-geometry self-consistency, since each fundamental matrix is fitted and scored on the same matches. The QIEI calculation is quantum-inspired numerical mathematics; no quantum hardware or quantum advantage is claimed.\cite{rengasamy2026qiei,maheshwari2022vqc}
+  \end{abstract}
+
+  \begin{IEEEkeywords}
+  Image matching, image-pair classification, ALIKED, LightGlue, epipolar geometry, fundamental matrix, von Neumann entropy, quantum-inspired features, variational quantum classifier.
+  \end{IEEEkeywords}
+
+  \section{Introduction}
+  Comparing two images requires more than checking whether they contain similar colors or textures. A useful comparison should consider whether local visual structures can be matched between the images and whether those matches agree with the geometry of two views.
+
+  This work uses ALIKED to detect local keypoints and describe their surrounding image regions. LightGlue finds likely correspondences between the two sets of keypoints. A fundamental matrix is estimated from these matches and used with epipolar geometry to assess their geometric consistency. The pipeline also examines whether quantum-inspired information entropy (QIEI), motivated by a descriptor originally developed for facial-expression analysis, contributes useful information for image-pair classification.\cite{rengasamy2026qiei}
+
+  The pair-level features are evaluated using Logistic Regression, an RBF-SVM, and a Variational Quantum Classifier (VQC). Prior work has applied amplitude-encoded VQCs to binary classification; here, a VQC is used as one classifier for image-pair features.\cite{maheshwari2022vqc} Conventional features, QIEI-derived features, and their combination are compared. The aim is to test the contribution of QIEI-derived information within this pipeline, rather than to claim a quantum advantage.
+
+  \section{Related Work and Dataset Context}
+  \subsection{QIEI for Facial-Expression Analysis}
+  The source QIEI method models relationships among facial landmarks. It maps normalized landmark distances to a structured Hilbert-space representation and uses von Neumann entropy of reduced representations to summarize dependencies within and across facial regions. Its experiments address facial-expression analysis on datasets including CK+, RAF-DB, and AffectNet. The present work adapts the general entropy-based idea to matched ALIKED descriptor data for image-pair classification. It therefore does not reproduce the original facial-landmark representation or its task-specific feature construction.\cite{rengasamy2026qiei}
+
+  \subsection{RIPE}
+  RIPE is a learned sparse keypoint detector and descriptor designed to train from binary image-pair labels. It uses an ImageNet-pretrained VGG-19 encoder and a decoder to produce keypoint heatmaps, samples keypoint locations, and constructs multi-scale hyper-column descriptors. Mutual-nearest-neighbor matching and robust fundamental-matrix estimation provide a geometric reward for reinforcement learning; an auxiliary descriptor loss further shapes the learned descriptors. The authors report training for 80,000 steps with AdamW on one A100 GPU. In contrast, this project uses pretrained ALIKED features and LightGlue matches as fixed inputs to downstream pair-level feature extraction and classification. It does not retrain the ALIKED detector or descriptor. Fundamental-matrix evidence is included among the conventional pair features, while QIEI-derived values are additional numerical features. Logistic Regression, RBF-SVM, and a simulated VQC classify the resulting pair vectors. Thus, RIPE learns a keypoint extractor, whereas this work evaluates pair-classification features and classifiers; the methods address related but different objectives.\cite{kunzel2025ripe}
+
+  \subsection{Datasets and Protocols}
+  For its core training, RIPE uses a MegaDepth subset with pairs selected for a sufficient number of co-visible 3D points; the paper's weak training signal is the binary same-scene/different-scene pair label. Its MegaDepth-1500 relative-pose benchmark uses two scenes, Brandenburger Tor and St. Peter's Square, selected from the larger MegaDepth collection. Sparse methods use mutual-nearest-neighbor matching, up to 2,048 keypoints, and relative-pose AUC at angular thresholds of $5^\circ$, $10^\circ$, and $20^\circ$. The HPatches experiment evaluates planar homography estimation on viewpoint and illumination sequences, using up to 1,024 keypoints and corner reprojection error with AUC thresholds of 1, 3, and 5 pixels. The paper also evaluates visual localization on Aachen Day-Night and reports additional adverse-weather results on Boreas. For the Aachen experiment, it tests adding Tokyo 24/7 image pairs to training.\cite{kunzel2025ripe}
+
+  The present study uses HPatches for supervised pair classification: 3,132 balanced pairs from 105 sequence groups, with positives drawn from the same sequence and negatives from different sequences. The split keeps sequence groups disjoint. The MegaDepth classification work is a smaller pilot: scene 0022 contributes 584 pairs labeled from overlap bands (low-overlap negatives and high-overlap positives; the intermediate band is excluded) in a pair-level 467/117 train-validation split, with 154 images shared across partitions. Scene 0015 contributes a separate 296-pair negative-only diagnostic because no eligible positives were available there. In a distinct geometric experiment, all 1,500 pairs in the official MegaDepth-1500 pair list for scenes 0015 and 0022 are used to measure the AUC of Sampson-error distributions after per-pair fundamental-matrix estimation. This is not the RIPE relative-pose evaluation: its error, fitting procedure, and interpretation differ, as detailed in Section~\ref{sec:megadepth_sampson}.
+
+  A further experiment uses the Kaggle Day-night image collection. For this study, the supplied scene identifiers define 17 scene sequences comprising 1,722 JPEG images, and the image filenames provide timestamps. We generated 3,132 balanced pairs with a fixed seed: 1,566 positives sampled within a sequence using filename timestamps at least six hours apart, and 1,566 negatives sampled across different sequences. The six-hour gap encourages temporal and illumination variation in positive pairs; it is a sampling rule, not a per-image day/night annotation. The 17 sequences were assigned to three disjoint folds (6, 6, and 5 sequences), with 1,044 pairs per fold (522 of each label). Each fold is evaluated using the other two folds for training, so no sequence or image crosses the train-test boundary. Pair construction, fold assignment, and image counts are recorded in the experiment manifest and summary. The resulting task is scene-pair classification under this sequence-identity protocol, rather than a direct day-versus-night image classifier.\cite{daynightdataset}
+  \section{Methodology}
+  \subsection{Pipeline Overview}
+  For each image pair, ALIKED extracts keypoints and descriptors, LightGlue establishes candidate correspondences, and a fundamental matrix is estimated to measure epipolar consistency. The pipeline then constructs conventional and QIEI-derived pair-level features and evaluates them with three classifiers. The classifier receives one fixed-length vector per image pair, not an independent vector per keypoint. Match-level measurements are summarized across the pair to form this vector. Figure~\ref{fig:pipeline} summarizes the shared feature-extraction pipeline and the three feature-group ablations.
+
+  \begin{figure*}[t]
+  \centering
+  \resizebox{\textwidth}{!}{%
+  \begin{tikzpicture}[
+    x=1cm,y=1cm,
+    box/.style={draw,rounded corners,align=center,minimum height=0.88cm,font=\scriptsize,inner sep=3pt},
+    conv/.style={box,fill=blue!10},
+    qiei/.style={box,fill=orange!17},
+    clf/.style={box,fill=green!12},
+    arr/.style={-{Latex[length=1.7mm]},thick},
+    node distance=0.4cm
+  ]
+    \node[box,text width=1.5cm] (imgs) at (0.9,0) {Image pair\\$I_A,I_B$};
+    \node[box,text width=1.9cm] (aliked) at (3.0,0) {ALIKED (fixed)\\keypoints + descriptors};
+    \node[box,text width=1.9cm] (lg) at (5.3,0) {LightGlue (fixed)\\matches + confidence};
+
+    \node[conv,text width=2.25cm] (fm) at (7.8,1.0) {Fundamental matrix\\robust fit to matches\\inliers + residuals};
+    \node[qiei,text width=2.25cm] (qcalc) at (7.8,-1.0) {QIEI-inspired calculation\\descriptor values $\to$ angles\\reduced state + entropy};
+
+    \node[conv,text width=2.05cm] (cf) at (10.45,1.0) {Conventional pair vector\\10 match + geometry features};
+    \node[qiei,text width=2.05cm] (qf) at (10.45,-1.0) {QIEI pair vector\\7 fidelity + entropy features};
+
+    \node[box,text width=2.0cm] (groups) at (13.1,0) {Feature-group comparison\\conventional / QIEI / combined};
+    \node[clf,text width=2.0cm] (classifiers) at (15.65,0) {Logistic Regression\\RBF-SVM\\simulated VQC};
+    \node[box,text width=1.75cm] (out) at (18.05,0) {Pair label\\positive / negative};
+
+    \draw[arr] (imgs) -- (aliked);
+    \draw[arr] (aliked) -- (lg);
+    \draw[arr] (lg) -- (fm);
+    \draw[arr] (lg) -- (qcalc);
+    \draw[arr] (fm) -- (cf);
+    \draw[arr] (qcalc) -- (qf);
+    \draw[arr] (cf.east) -- ++(0.18,0) |- (groups.north west);
+    \draw[arr] (qf.east) -- ++(0.18,0) |- (groups.south west);
+    \draw[arr] (groups) -- (classifiers);
+    \draw[arr] (classifiers) -- (out);
+  \end{tikzpicture}%
+  }
+  \caption{Pair-classification pipeline. ALIKED and LightGlue provide fixed keypoints and matches. Conventional geometric summaries and QIEI-inspired entropy summaries form pair-level feature groups; Logistic Regression, RBF-SVM, and a simulated VQC are evaluated on conventional-only, QIEI-only, and combined features. The QIEI state and entropy calculations are numerical and do not use a quantum processor.}
+  \label{fig:pipeline}
+  \end{figure*}
+
+  \subsection{Keypoint Extraction and Matching}
+  For image $I$, ALIKED produces local keypoints and descriptors
+  \begin{equation}
+  \mathcal{K}(I)=\{(\mathbf{x}_i,\mathbf{d}_i)\}_{i=1}^{N},
+  \end{equation}
+  where $\mathbf{x}_i=(x_i,y_i)$ is a keypoint location and $\mathbf{d}_i$ is its descriptor. Given images $I_A$ and $I_B$, LightGlue uses their keypoints and descriptors to produce candidate correspondences
+  \begin{equation}
+  \mathcal{M}=\{(i_k,j_k)\}_{k=1}^{M}.
+  \end{equation}
+  The pair $(i_k,j_k)$ associates keypoint $i_k$ in image $A$ with keypoint $j_k$ in image $B$. LightGlue also provides confidence values for candidate matches. These are candidate correspondences and are not assumed to be correct in advance.
+
+  \subsection{Fundamental Matrix and Epipolar Geometry}
+  For two views of a scene, corresponding points are related by a fundamental matrix $F$. With homogeneous image coordinates $\mathbf{x}_A=(x_A,y_A,1)^T$ and $\mathbf{x}_B=(x_B,y_B,1)^T$, the epipolar constraint is
+  \begin{equation}
+  \mathbf{x}_B^T F\mathbf{x}_A=0.
+  \end{equation}
+  The point $F\mathbf{x}_A$ defines an epipolar line in image $B$. A candidate correspondence is more geometrically consistent when its point in image $B$ lies close to this line.
+
+  The matrix $F$ is estimated from candidate correspondences using a robust estimator such as RANSAC. Robust estimation limits the influence of incorrect matches. Inlier indicators and geometric residuals are used as conventional evidence about pair consistency. This is not a semantic test of object identity: unrelated images can contain a subset of points that fit a geometric model, while viewpoint changes, occlusion, or weak texture can cause genuine correspondences to be rejected. Thus, fundamental-matrix evidence is treated as one feature source rather than proof that two images depict the same object.
+
+  \subsection{QIEI-Inspired Feature Construction}
+  \subsubsection{Descriptor Values as Polar Inputs}
+  Motivated by the relational entropy representation in QIEI~\cite{rengasamy2026qiei}, this project uses a different input domain: for each matched keypoint, descriptor values are reduced or mapped to a fixed set of values. These values are interpreted as angular inputs
+  \begin{equation}
+  \boldsymbol{\theta}=(\theta_1,\theta_2,\ldots,\theta_m).
+  \end{equation}
+  They parameterize $R_Z$ rotations,
+  \begin{equation}
+  R_Z(\theta)=
+  \begin{bmatrix}
+  e^{-i\theta/2} & 0\\
+  0 & e^{i\theta/2}
+  \end{bmatrix}.
+  \end{equation}
+  The angles are derived from descriptor values; they are not physical camera-angle measurements.
+
+  \subsubsection{State Construction and Reduced Density Matrix}
+  The rotations are applied within a mathematical state construction. The resulting normalized state can be written as
+  \begin{equation}
+  |\psi\rangle=\sum_z a_z|z\rangle,\qquad \langle\psi|\psi\rangle=1,
+  \end{equation}
+  where $|z\rangle$ are computational basis states and $a_z$ are complex amplitudes. The density matrix of the full state is
+  \begin{equation}
+  \rho=|\psi\rangle\langle\psi|.
+  \end{equation}
+  For a subsystem $A$, tracing out the remaining subsystem $B$ gives
+  \begin{equation}
+  \rho_A=\operatorname{Tr}_B(\rho).
+  \end{equation}
+  The reduced matrix $\rho_A$ is Hermitian and positive semidefinite. Its eigenvalues $\lambda_r$ are real and nonnegative and satisfy $\sum_r\lambda_r=1$.
+
+  \subsubsection{Von Neumann Entropy}
+  The von Neumann entropy of the reduced state is
+  \begin{equation}
+  S(\rho_A)=-\operatorname{Tr}(\rho_A\log\rho_A)
+  =-\sum_r\lambda_r\log\lambda_r,
+  \end{equation}
+  where zero eigenvalues contribute zero by continuity. Entropy summarizes the distribution of reduced-state eigenvalues. Here it is used as a numerical descriptor feature; by itself it does not establish physical entanglement or improved recognition.
+
+  For a matched pair, the implementation compares QIEI-inspired representations or summaries from its two keypoints. Match-level quantities, such as entropy differences and compatibility measurements, are aggregated across candidate matches to form pair features. This descriptor-level adaptation is distinct from the facial-landmark QIEI formulation~\cite{rengasamy2026qiei}. These calculations are numerical software operations. They are quantum-inspired mathematical computations, not evidence that a quantum processor was used.
+
+  \subsection{Pair-Level Feature Groups}
+  Three input groups are compared:
+  \begin{itemize}
+    \item \textit{Conventional only}: matching and geometric summaries, including LightGlue confidence and fundamental-matrix verification information.
+    \item \textit{QIEI only}: aggregated pair features derived from the QIEI-inspired calculations, such as fidelity and entropy summaries.
+    \item \textit{Conventional + QIEI}: the conventional and QIEI-derived feature sets combined.
+  \end{itemize}
+  Features are prepared using the experiment's preprocessing procedure. Any fitted preprocessing or feature selection must be learned from the training partition and then applied to held-out data to avoid test-set information influencing training.
+
+  \subsubsection{Seven-Dimensional QIEI Pair Vector}
+  The QIEI calculation first produces a reduced-state eigenvalue spectrum and von Neumann entropy for each matched keypoint in each image. For candidate match $k$, let $\boldsymbol{\lambda}_{A,k}$ and $\boldsymbol{\lambda}_{B,k}$ be the normalized spectra from its two keypoints, and let $S_{A,k}$ and $S_{B,k}$ be their entropies. The match-level spectral fidelity is computed as the squared Bhattacharyya coefficient,
+  \begin{equation}
+  f_k=\left(\sum_r\sqrt{\lambda_{A,k,r}\lambda_{B,k,r}}\right)^2,
+  \end{equation}
+  and the entropy difference is $\delta_k=|S_{A,k}-S_{B,k}|$. The $M$ candidate matches are then aggregated into one seven-dimensional QIEI-inspired feature vector for the image pair:
+  \begin{equation}
+  \begin{aligned}
+  \mathbf{q}_{AB}=\bigl[&\mu_f,\;\widetilde{f},\;\sigma_f,\\
+  &P_{10}(f),\;P_{90}(f),\;\bar{\delta},\;H_{\mathrm{match}}^{\mathrm{norm}}\bigr]^{\mathsf T}.
+  \end{aligned}
+  \label{eq:qiei_pair_vector}
+  \end{equation}
+  Here, $\mu_f$, $\widetilde{f}$, and $\sigma_f$ denote the mean, median, and standard deviation of the match fidelities. $P_{10}(f)$ and $P_{90}(f)$ are their 10th and 90th percentiles, and $\bar{\delta}$ is the mean absolute entropy difference across matches. Thus, the seven entries are: mean fidelity, median fidelity, fidelity standard deviation, 10th-percentile fidelity, 90th-percentile fidelity, mean absolute entropy difference, and normalized match entropy. For $M>1$, normalized match entropy is
+  \begin{equation}
+  w_k=\frac{f_k}{\sum_{j=1}^{M}f_j},\qquad
+  H_{\mathrm{match}}^{\mathrm{norm}}=
+  \frac{-\sum_{k=1}^{M} w_k\log_2 w_k}{\log_2 M};
+  \end{equation}
+  it is set to zero when there is exactly one candidate match. If there are no candidate matches, the QIEI aggregates are missing and are handled by the training-fitted imputation step. Thus, the classifier receives one seven-value QIEI summary per image pair, rather than a separate seven-value vector for every keypoint. The conventional-only feature group has ten features in the saved schema, so the unselected combined vector has 17 components before preprocessing and any feature selection.
+
+  \subsection{Classifiers}
+  The same binary classification task is evaluated using Logistic Regression, an RBF-SVM, and a VQC.
+
+  \subsubsection{Logistic Regression}
+  Logistic Regression maps a weighted feature sum through the logistic function:
+  \begin{equation}
+  p(y=1\mid\mathbf{x})=\sigma(\mathbf{w}^T\mathbf{x}+b),\qquad
+  \sigma(t)=\frac{1}{1+e^{-t}}.
+  \end{equation}
+  It provides a linear baseline for assessing whether the input features separate the classes.
+
+  \subsubsection{RBF-SVM}
+  The RBF-SVM uses a kernel to measure similarity between feature vectors:
+  \begin{equation}
+  K(\mathbf{x},\mathbf{x}')=
+  \exp\left(-\gamma\|\mathbf{x}-\mathbf{x}'\|^2\right).
+  \end{equation}
+  The kernel allows a nonlinear decision boundary in the original feature space.
+
+  \subsubsection{Variational Quantum Classifier}
+  The VQC encodes a prepared feature vector into a simulated quantum state, applies a parameterized circuit, and uses circuit measurements to produce a classification output. Amplitude encoding and trainable variational circuits have been studied for binary classification in prior work~\cite{maheshwari2022vqc}; this project applies a VQC to pair-level image features, with the circuit and training settings specified by the experiment configuration. Trainable circuit parameters are optimized against a classification loss. In this implementation, the VQC is simulated rather than run on quantum hardware. It is a classifier comparison and is distinct from the QIEI-inspired feature calculation.
+
+  The classifiers provide different decision models for comparing the feature groups. A difference in their results does not, on its own, demonstrate quantum advantage.
+
+  \subsection{Evaluation and Interpretation}
+  Evaluation uses held-out image pairs according to each dataset's split protocol. HPatches and the Day-and-Night experiment keep sequences disjoint across folds. Classification accuracy, F1-score, and classification ROC-AUC measure prediction of pair labels. Pixel-threshold geometric AUC, such as AUC@1px, AUC@3px, or AUC@5px, measures a different quantity and is reported separately. In the MegaDepth and Day-and-Night geometric diagnostics, a fundamental matrix is estimated from LightGlue matches and Sampson errors are computed on those same matches. These are estimated-geometry self-consistency measures, not independent correspondence accuracy.
+
+  Results are interpreted as evidence about the tested feature and classifier setup. The experiments ask whether QIEI-derived features add discriminative information beyond conventional matching and geometry features; they do not assume that entropy or simulated quantum circuits must improve classification.
+
+  \section{Results}
+  \subsection{HPatches Repeated Sequence-Disjoint Ablation}
+  The HPatches comparison used the exact 3,132-pair manifest and three outer sequence-disjoint folds. In each fold, one sequence partition was held out and the other two were used for training. Feature selection and preprocessing were fitted on training data only. Logistic Regression and RBF-SVM were each evaluated once per fold ($n=3$); the VQC was evaluated with three random seeds per fold ($n=9$), so its variation includes both fold and seed variation. Table~\ref{tab:hpatches_ablation} reports mean $\pm$ standard deviation. QIEI-only features were weaker than conventional features for all three classifiers. Adding QIEI produced nearly unchanged accuracy for the classical classifiers and no consistent improvement across metrics. Combined VQC had slightly higher mean classification ROC-AUC than conventional-only VQC, but lower accuracy and substantial variation. The ROC-AUC values are classification metrics, not pixel-threshold geometric AUC.
+
+  \begin{table}[H]
+  \centering
+  \caption{HPatches image-pair classification on 3,132 pairs with sequence-disjoint evaluation. Values are mean $\pm$ standard deviation. LR denotes Logistic Regression; SVM denotes RBF-SVM.}
+  \label{tab:hpatches_ablation}
+  \scriptsize
+  \setlength{\tabcolsep}{2.5pt}
+  \resizebox{\columnwidth}{!}{%
+  \begin{tabular}{llccc}
+  \toprule
+  Classifier & Features & Accuracy & F1 & ROC-AUC \\
+  \midrule
+  LR & Conventional & $98.81\%\pm0.33\%$ & $0.9880\pm0.0033$ & $0.9948\pm0.0057$ \\
+  LR & QIEI & $69.50\%\pm8.56\%$ & $0.7094\pm0.0824$ & $0.7812\pm0.0911$ \\
+  LR & Combined & $98.82\%\pm0.26\%$ & $0.9881\pm0.0027$ & $0.9938\pm0.0048$ \\
+  SVM & Conventional & $99.00\%\pm0.42\%$ & $0.9899\pm0.0043$ & $0.9896\pm0.0051$ \\
+  SVM & QIEI & $78.22\%\pm5.79\%$ & $0.7579\pm0.0727$ & $0.8289\pm0.0827$ \\
+  SVM & Combined & $99.00\%\pm0.42\%$ & $0.9899\pm0.0042$ & $0.9914\pm0.0041$ \\
+  VQC & Conventional & $90.52\%\pm4.92\%$ & $0.9144\pm0.0406$ & $0.9805\pm0.0122$ \\
+  VQC & QIEI & $59.69\%\pm9.22\%$ & $0.5057\pm0.2796$ & $0.7473\pm0.0736$ \\
+  VQC & Combined & $82.51\%\pm16.68\%$ & $0.8637\pm0.1093$ & $0.9816\pm0.0097$ \\
+  \bottomrule
+  \end{tabular}%
+  }
+  \end{table}
+
+  \subsection{Day-and-Night Sequence-Disjoint Classification}
+  The Day-and-Night collection contains 1,722 images across 17 scene sequences. We used the balanced 3,132-pair manifest described in Section~II-C and evaluated it with three sequence-disjoint folds. Each test fold contains 1,044 pairs from held-out sequences; the remaining 2,088 pairs are used for training. Preprocessing and feature selection are fitted within the training folds. Table~\ref{tab:daynight_classification} reports the mean and standard deviation across the three folds. Conventional features yield strong results for both classical classifiers. QIEI-only features are weaker, but their combination with conventional features substantially improves the VQC results over conventional-only VQC on this dataset. The combined feature set does not improve the classical classifiers, so the observed QIEI contribution is classifier-dependent rather than universal.
+
+  \begin{table}[H]
+  \centering
+  \caption{Day-and-Night pair classification using three sequence-disjoint folds. Values are mean $\pm$ standard deviation across folds.}
+  \label{tab:daynight_classification}
+  \scriptsize
+  \setlength{\tabcolsep}{2.4pt}
+  \resizebox{\columnwidth}{!}{%
+  \begin{tabular}{llccccc}
+  \toprule
+  Classifier & Features & Accuracy & Precision & Recall & F1 & ROC-AUC \\
+  \midrule
+  LR & Conventional & $98.88\%\pm0.43\%$ & $99.36\%\pm0.65\%$ & $98.40\%\pm0.33\%$ & $0.989\pm0.004$ & $0.993\pm0.004$ \\
+  LR & QIEI & $89.27\%\pm0.55\%$ & $89.23\%\pm4.14\%$ & $89.85\%\pm4.70\%$ & $0.893\pm0.005$ & $0.959\pm0.012$ \\
+  LR & Combined & $98.69\%\pm0.60\%$ & $98.98\%\pm1.06\%$ & $98.40\%\pm0.18\%$ & $0.987\pm0.006$ & $0.993\pm0.004$ \\
+  SVM & Conventional & $98.95\%\pm0.41\%$ & $99.55\%\pm0.64\%$ & $98.34\%\pm0.18\%$ & $0.989\pm0.004$ & $0.995\pm0.001$ \\
+  SVM & QIEI & $90.17\%\pm1.74\%$ & $92.60\%\pm1.61\%$ & $87.42\%\pm5.01\%$ & $0.898\pm0.021$ & $0.954\pm0.017$ \\
+  SVM & Combined & $98.88\%\pm0.25\%$ & $99.87\%\pm0.18\%$ & $97.89\%\pm0.47\%$ & $0.989\pm0.003$ & $0.993\pm0.002$ \\
+  VQC & Conventional & $85.09\%\pm10.03\%$ & $96.52\%\pm3.29\%$ & $72.29\%\pm18.29\%$ & $0.817\pm0.127$ & $0.931\pm0.050$ \\
+  VQC & QIEI & $73.05\%\pm4.44\%$ & $68.76\%\pm7.65\%$ & $89.40\%\pm7.87\%$ & $0.770\pm0.016$ & $0.841\pm0.035$ \\
+  VQC & Combined & $95.50\%\pm0.98\%$ & $99.51\%\pm0.69\%$ & $91.44\%\pm1.58\%$ & $0.953\pm0.010$ & $0.989\pm0.007$ \\
+  \bottomrule
+  \end{tabular}%
+  }
+  \end{table}
+
+  \subsection{Day-and-Night Sampson-Error AUC}
+  We also evaluated geometric consistency on all 3,132 Day-and-Night pairs. ALIKED features were reused from the classification extraction cache, LightGlue correspondences were formed for each pair, and a fundamental matrix was estimated using USAC-MAGSAC with a 1.5-pixel threshold (RANSAC fallback). Sampson errors were computed for all matches and converted to a per-pair normalized empirical-CDF AUC at 1, 3, and 5 pixels. Of 3,132 pairs, 3,085 produced a valid fundamental matrix (1,560/1,566 positives and 1,525/1,566 negatives). Table~\ref{tab:daynight_auc} reports the mean and standard deviation across valid pairs. Positive same-sequence pairs show higher AUC at all three thresholds than negative different-sequence pairs. This class-wise separation is consistent with stronger geometric self-consistency among same-sequence pairs. Because each matrix is fitted and scored on its own matches, however, these values are diagnostics and do not represent independent correspondence ground-truth accuracy.
+
+  \begin{table}[H]
+  \centering
+  \caption{Day-and-Night per-pair Sampson-error AUC. Values are mean $\pm$ standard deviation across pairs, in percent. Each fundamental matrix was fitted and scored on the same LightGlue matches.}
+  \label{tab:daynight_auc}
+  \scriptsize
+  \setlength{\tabcolsep}{2.7pt}
+  \resizebox{\columnwidth}{!}{%
+  \begin{tabular}{lrrrrrr}
+  \toprule
+  Pair group & Pairs & Valid $F$ & Mean matches & AUC@1px (\%) & AUC@3px (\%) & AUC@5px (\%) \\
+  \midrule
+  Overall & 3,132 & 3,085 & 313.42 & $47.69\pm17.28$ & $64.07\pm19.84$ & $69.45\pm20.67$ \\
+  Positive (same sequence) & 1,566 & 1,560 & 599.22 & $55.94\pm15.47$ & $79.24\pm11.36$ & $86.33\pm9.12$ \\
+  Negative (different sequences) & 1,566 & 1,525 & 27.63 & $39.25\pm14.77$ & $48.54\pm13.70$ & $52.19\pm13.77$ \\
+  \bottomrule
+  \end{tabular}%
+  }
+  \end{table}
+
+  \subsection{MegaDepth Scene-0022 Pilot}
+  The MegaDepth pilot used 584 eligible pairs from scene 0022: 292 low-overlap negatives and 292 high-overlap positives. Pairs in the 0.30--0.50 overlap band were excluded. The pair-level split contained 467 training pairs and 117 validation pairs. Training and validation share the same scene and 154 image files, so this is a within-scene exploratory evaluation rather than an independent-scene test. As summarized in Table~\ref{tab:megadepth_0022}, combined features gave Logistic Regression higher validation metrics than conventional-only features on this split. This is preliminary and cannot establish generalization or a reliable QIEI gain; VQC scores were below Logistic Regression in all feature groups.
+
+  \begin{table}[H]
+  \centering
+  \caption{MegaDepth scene-0022 pilot validation results. Shared images across the pair-level split limit interpretation. LR denotes Logistic Regression. Confusion matrices are $[[TN,FP],[FN,TP]]$.}
+  \label{tab:megadepth_0022}
+  \scriptsize
+  \setlength{\tabcolsep}{2pt}
+  \resizebox{\columnwidth}{!}{%
+  \begin{tabular}{llccccc}
+  \toprule
+  Classifier & Features & Acc. & Prec. & Recall & F1 & ROC-AUC \\
+  \midrule
+  LR & Conventional & 80.34\% & 78.12\% & 84.75\% & 0.813 & 0.869 \\
+  LR & QIEI & 81.20\% & 77.61\% & 88.14\% & 0.825 & 0.843 \\
+  LR & Combined & 88.03\% & 88.14\% & 88.14\% & 0.881 & 0.892 \\
+  VQC & Conventional & 70.94\% & 68.66\% & 77.97\% & 0.730 & 0.759 \\
+  VQC & QIEI & 71.79\% & 66.67\% & 88.14\% & 0.759 & 0.806 \\
+  VQC & Combined & 73.50\% & 74.14\% & 72.88\% & 0.735 & 0.804 \\
+  \bottomrule
+  \end{tabular}%
+  }
+  \end{table}
+
+  \subsection{MegaDepth-1500 Sampson-Error Diagnostic}
+  \label{sec:megadepth_sampson}
+  We evaluated all 1,500 image pairs listed in the official MegaDepth-1500 pair file for scenes 0015 and 0022. ALIKED (up to 2,048 keypoints) and LightGlue produced candidate matches for each pair. We estimated a fundamental matrix using USAC-MAGSAC, with RANSAC fallback, at a 1.5-pixel threshold. For each estimated matrix, we computed Sampson error for every LightGlue match, formed the empirical cumulative distribution of those errors, and integrated it from zero to $\tau$, normalized by $\tau$, for $\tau\in\{1,3,5\}$ pixels. We averaged the pair-level AUC values within each scene. Table~\ref{tab:megadepth_sampson} reports the mean and standard deviation across pairs. All 1,500 pairs yielded a valid matrix. These values quantify estimated-geometry consistency only: each matrix was fitted and scored on the same matches, so the AUC is not an independent test of correspondence correctness and is not directly comparable with RIPE's MegaDepth relative-pose AUC.
+
+  \begin{table}[H]
+  \centering
+  \caption{MegaDepth-1500 Sampson-error AUC diagnostic. Values are mean $\pm$ standard deviation across per-pair normalized empirical-CDF AUCs, shown as percentages. Each pair's fundamental matrix was fitted and scored on the same LightGlue matches.}
+  \label{tab:megadepth_sampson}
+  \scriptsize
+  \setlength{\tabcolsep}{3pt}
+  \resizebox{\columnwidth}{!}{%
+  \begin{tabular}{lrrrrrr}
+  \toprule
+  Scene & Pairs & Valid $F$ & Mean matches & AUC@1px (\%) & AUC@3px (\%) & AUC@5px (\%) \\
+  \midrule
+  0015 & 600 & 600 & 731.94 & $54.81\pm8.26$ & $80.16\pm5.54$ & $87.50\pm4.23$ \\
+  0022 & 900 & 900 & 659.91 & $53.44\pm9.87$ & $80.13\pm6.15$ & $87.68\pm4.38$ \\
+  Combined & 1,500 & 1,500 & 688.72 & $53.98\pm9.28$ & $80.14\pm5.91$ & $87.60\pm4.32$ \\
+  \bottomrule
+  \end{tabular}%
+  }
+  \end{table}
+
+  \subsection{Scene-0015 Negative-Only Diagnostic}
+  The audited scene-0015 labels contained no eligible positive pairs. Its 296 low-overlap pairs were used only as a negative-only diagnostic with models trained on scene 0022; scene-0015 pairs were not used to fit the models or preprocessing. Table~\ref{tab:scene0015_negative} reports how many known negatives were predicted as negative and the corresponding specificity. Since this set contains no positives, these values are not full binary accuracy, and ROC-AUC and positive-class recall are undefined. The QIEI-only Logistic Regression rejected more of these negatives than the conventional-only model, but this single-class result alone cannot establish improved classification or cross-scene generalization.
+  \begin{table}[H]
+  \centering
+  \caption{Negative-only diagnostic on 296 scene-0015 low-overlap pairs.}
+  \label{tab:scene0015_negative}
+  \scriptsize
+  \setlength{\tabcolsep}{2pt}
+  \resizebox{\columnwidth}{!}{%
+  \begin{tabular}{llccc}
+  \toprule
+  Classifier & Features & Rejected / 296 & False positives & Specificity \\
+  \midrule
+  LR & Conventional & 196 & 100 & 66.22\% \\
+  LR & QIEI & 255 & 41 & 86.15\% \\
+  LR & Combined & 238 & 58 & 80.41\% \\
+  VQC & Conventional & 157 & 139 & 53.04\% \\
+  VQC & QIEI & 237 & 59 & 80.07\% \\
+  VQC & Combined & 121 & 175 & 40.88\% \\
+  \bottomrule
+  \end{tabular}%
+  }
+  \end{table}
+
+  \subsection{Comparison with RIPE}
+  Table~\ref{tab:ripe_comparison} places the current experiments alongside the benchmark results reported by RIPE. RIPE reports HPatches homography-estimation AUC from corner reprojection error, MegaDepth-1500 relative-pose AUC, and visual localization on Aachen Day-Night. The present Kaggle Day-night collection is a separate sequence-based pair-classification experiment; it is not RIPE's Aachen localization benchmark. The current HPatches classifier reports image-pair label prediction, while the MegaDepth and Day-and-Night geometric diagnostics report Sampson-error CDFs after estimating a fundamental matrix from the same ALIKED--LightGlue matches. These metrics and datasets measure different tasks and use different protocols, so the numerical values must not be used to rank the two methods or claim that one outperforms the other. The table is benchmark context, not a head-to-head result.\cite{kunzel2025ripe,daynightdataset}
+
+  \begin{table}[H]
+  \centering
+  \caption{Benchmark context: RIPE paper results and measurements from this project. The metrics are not directly comparable. Percentages are used for the geometric AUC values reported on a 0--100 scale; classification ROC-AUC is shown on a 0--1 scale.}
+  \label{tab:ripe_comparison}
+  \scriptsize
+  \setlength{\tabcolsep}{2pt}
+  \resizebox{\columnwidth}{!}{%
+  \begin{tabular}{p{0.12\columnwidth}p{0.39\columnwidth}p{0.39\columnwidth}}
+  \toprule
+  Dataset & RIPE reported evaluation & This project's evaluation \\
+  \midrule
+  HPatches & Homography corner-reprojection AUC at 1/3/5 px: 37.93/58.93/69.20\%. & Pair classification ROC-AUC, Logistic Regression: conventional 0.9948; conventional+QIEI 0.9938. Separate estimated-$F$ Sampson-CDF AUC at 1/3/5 px: $56.62\pm19.54$/$69.42\pm22.37$/$72.98\pm23.10$\% (2,921 valid pairs). \\
+  \midrule
+  MegaDepth & MegaDepth-1500 relative-pose AUC at 5/10/20 degrees: 55.11/68.34/78.03\%. & Separate estimated-$F$ Sampson-error diagnostic on 1,500 pairs: AUC@1/3/5px = 53.98/80.14/87.60\% (same matches fit and scored; not relative-pose AUC). Classification pilot: scene 0022, combined-feature LR, 88.03\% accuracy and 0.892 ROC-AUC on 117 validation pairs; 154 images also occur in training. \\
+  \midrule
+  Day-night & Aachen visual localization under day/night query conditions; not a sequence-based pair-classification metric. & Kaggle scene-pair classification on 1,722 images/17 sequences: 3-fold sequence-disjoint classification. Combined VQC accuracy 95.50\% and ROC-AUC 0.989; classical conventional-only SVM reached 98.95\% and 0.995. Estimated-$F$ Sampson AUC@1/3/5px: 47.69/64.07/69.45\% overall; not a localization metric. \\
+  \bottomrule
+  \end{tabular}%
+  }
+  \end{table}
+
+  \subsection{Results Summary}
+  Tables~\ref{tab:hpatches_ablation}--\ref{tab:scene0015_negative} summarize the classification experiments, and Tables~\ref{tab:daynight_auc} and~\ref{tab:megadepth_sampson} report geometric diagnostics. HPatches shows that QIEI does not consistently improve classification across feature groups and classifiers. On the verified Day-and-Night sequence protocol, sequence-disjoint results show strong classical classification and a substantial combined-feature gain for VQC: accuracy rises from 85.09\% with conventional features to 95.50\%, and ROC-AUC from 0.931 to 0.989. QIEI-only remains below conventional-only, and adding QIEI does not improve the classical classifiers. The Day-and-Night geometric diagnostic also shows higher Sampson AUCs for positive same-sequence pairs than for negative different-sequence pairs at all reported thresholds. As in the MegaDepth diagnostic, these are estimated-$F$ self-consistency measurements, not independent correspondence accuracy. The results therefore support a specific, classifier-dependent contribution from QIEI-derived features in the Day-and-Night VQC experiment, while not indicating a universal gain or quantum advantage.
+
+  \section{Conclusion}
+  This work developed and evaluated a complete image-pair pipeline using pretrained ALIKED keypoints, LightGlue matching, fundamental-matrix verification, QIEI-inspired entropy summaries, and three downstream classifiers. Its QIEI adaptation converts descriptor-derived values into angular inputs for a numerical state construction, then uses reduced-state spectra and von Neumann entropy to form seven pair-level features. These calculations are classical numerical operations; the separate VQC is simulated and no quantum hardware or quantum advantage is claimed.
+
+  The main additional result is the sequence-disjoint Day-and-Night experiment on 1,722 images in 17 scene sequences. Across three held-out-sequence folds, conventional-only RBF-SVM achieved 98.95\% accuracy and 0.995 ROC-AUC. For the VQC, combining conventional and QIEI features increased accuracy from 85.09\% to 95.50\% and ROC-AUC from 0.931 to 0.989; the combined VQC reached 95.50\% accuracy with 0.989 ROC-AUC. This indicates that QIEI-derived features supplied useful complementary signal to the VQC on this dataset and pair protocol. The effect was not universal: QIEI-only features were weaker, and adding QIEI did not improve Logistic Regression or RBF-SVM. HPatches similarly showed strong conventional baselines without a consistent classical-classifier gain from QIEI.
+
+  The Day-and-Night geometric diagnostic produced mean Sampson-error AUCs of 47.69\%, 64.07\%, and 69.45\% at 1, 3, and 5 pixels overall; same-sequence positives scored higher than different-sequence negatives at each threshold. These numbers describe estimated-$F$ self-consistency because each matrix was fitted and scored on the same matches. The Day-and-Night pair labels likewise follow the verified sequence-identity and timestamp-sampling protocol, not per-image day/night annotations. With those definitions, the combined classification and geometric analyses demonstrate a concrete, dataset-dependent role for QIEI-derived features while keeping the distinction between classification, geometric self-consistency, and quantum computation explicit.
+
+  \section*{Acknowledgment}
+  OpenAI Codex was used as an AI-assisted writing tool to help draft and revise this manuscript. The author reviewed and edited the text and is responsible for the reported experiments, technical claims, citations, and conclusions.
+
+  \begin{thebibliography}{4}
+  \bibitem{rengasamy2026qiei}
+  K. Rengasamy, P. Joshi, and V. V. S. Raveendra, ``Quantum Information Entanglement Index for Facial Expression Analysis,'' in \emph{Machine Learning and Knowledge Discovery in Databases: ECML PKDD 2026}, Lecture Notes in Computer Science, vol. 16944, pp. 410--427, 2026, doi: 10.1007/978-3-032-37667-1\_24.
+
+  \bibitem{maheshwari2022vqc}
+  D. Maheshwari, D. Sierra-Sosa, and B. Garcia-Zapirain, ``Variational Quantum Classifier for Binary Classification: Real vs Synthetic Dataset,'' \emph{IEEE Access}, vol. 10, pp. 3705--3715, 2022, doi: 10.1109/ACCESS.2021.3139323.
+
+  \bibitem{kunzel2025ripe}
+  J. K\"unzel, A. Hilsmann, and P. Eisert, ``RIPE: Reinforcement Learning on Unlabeled Image Pairs for Robust Keypoint Extraction,'' in \emph{Proc. IEEE/CVF International Conference on Computer Vision (ICCV)}, 2025.
+
+  \bibitem{daynightdataset}
+  stevemark, ``Day-night Dataset,'' Kaggle. [Online]. Available: \url{https://www.kaggle.com/datasets/stevemark/daynight-dataset}. Accessed: Nov. 23, 2026.
+  \end{thebibliography}
+
+  \end{document}
+
+
+
